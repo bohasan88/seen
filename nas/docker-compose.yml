@@ -1,0 +1,17 @@
+services:
+  seen:
+    image: node:22-alpine
+    container_name: seen-sync
+    command: node /app/seen.mjs
+    ports:
+      - "8377:8377"
+    volumes:
+      - .:/app:ro
+      - seen-data:/data
+    environment:
+      - EVERY_MINUTES=10
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+volumes:
+  seen-data:
