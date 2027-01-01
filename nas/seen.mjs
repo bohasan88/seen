@@ -1,5 +1,5 @@
-// Seen sync: reads what was watched in Plex and Emby and read in Kavita, and leaves an encrypted copy in a secret GitHub gist for the Seen app.
-// It only reads from the three; keys stay in /data on this server. No packages needed: node seen.mjs
+// Seen sync: reads what was watched in Plex and Emby and read in Kavita and Mangati, and leaves an encrypted copy in a secret GitHub gist for the Seen app.
+// It only reads from them; keys stay in /data on this server. No packages needed: node seen.mjs
 import http from 'node:http';import fs from 'node:fs';import {gzipSync,gunzipSync} from 'node:zlib';import {randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv,createHash,randomUUID} from 'node:crypto';
 const DIR=process.env.DATA_DIR||'/data',PORT=+process.env.PORT||8377,EVERY=Math.max(5,+process.env.EVERY_MINUTES||10)*6e4;
 const GH=process.env.GITHUB_API||'https://api.github.com',PX=process.env.PLEX_API||'https://plex.tv/api/v2',APP='https://bohasan88.github.io/seen/';
@@ -60,6 +60,12 @@ async function kavita(c,old){const headers=await kavh(c),out=[],LOOSE=1e5;
     out.push(o)}
   return out}
 
+// --- Mangati: his own manga app, which hands over the whole list in one answer
+const mgh=c=>({'x-api-key':c.key}),num=x=>{x=+x;return Number.isFinite(x)&&x>0?x:0},str=(x,n=300)=>typeof x==='string'?x.slice(0,n):'',pairs=l=>(Array.isArray(l)?l:[]).filter(e=>Array.isArray(e)&&Number.isFinite(+e[0])&&+e[0]>=0&&+e[0]<1e5);
+async function mangati(c){const r=await ask(c.url+'/api/seen',{headers:mgh(c)});if(r?.app!=='mangati'||!Array.isArray(r.l))throw new Bad('العنوان هذا مو لـMangati، أو نسخته قديمة');const now=Date.now()/1000|0,when=t=>Math.min(num(t)|0||1,now);
+  return r.l.filter(x=>x&&str(x.t)&&/^[\w-]{1,64}$/.test(x.id)).map(x=>{const o={s:'mangati',id:String(x.id),k:'manga',t:str(x.t),o:str(x.o),l:str(x.l),y:num(x.y)|0,g:{},a:num(x.a)|0,b:str(x.b,160),f:str(x.f,160)};if(num(x.mal))o.g.mal=String(x.mal|0);if(num(x.anilist))o.g.anilist=String(x.anilist|0);
+    const w=pairs(x.w),v=pairs(x.v);if(w.length||v.length){const m=new Map;for(const[n,t]of w){const q=Math.floor(n),z=when(t);if(q>0||+n===0)m.set(q,Math.max(m.get(q)||0,z))}o.w=[...m].map(([n,t])=>[0,n,t]);o.v=v.filter(e=>+e[0]>0).map(e=>[+e[0],when(e[1])]);o.full=x.full?1:0}
+    if(/^(now|hold|drop|done|plan)$/.test(x.st))o.st=[x.st,num(x.stAt)?when(x.stAt):0];if(x.full&&!o.w?.length&&!o.v?.length)o.one=1;return o})}
 // --- the encrypted copy
 const seal=o=>{const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',Buffer.from(C.key,'base64url'),iv),b=Buffer.concat([c.update(gzipSync(JSON.stringify(o))),c.final()]);return Buffer.concat([iv,b,c.getAuthTag()]).toString('base64')};
 const ghh=()=>({Authorization:'Bearer '+C.github,'User-Agent':'seen-sync','X-GitHub-Api-Version':'2022-11-28'});
@@ -78,7 +84,10 @@ const D={
   async kavita(c,id){const headers=await kavh(c),x=await ask(`${c.url}/api/Series/${id}`,{headers}),m=await ask(`${c.url}/api/Series/metadata?seriesId=${id}`,{headers}),v=await ask(`${c.url}/api/Series/volumes?seriesId=${id}`,{headers}).catch(()=>[]),
       lo=v.flatMap(y=>y.chapters||[]).filter(h=>!h.isSpecial),loose=lo.every(h=>(h.maxNumber??1)>-1e5&&String(h.range)!=='0'),over=m.publicationStatus===2||m.publicationStatus===4;
     return{nv:x.format===3?1:0,ch:over&&loose?lo.length:0,t:x.name,o:x.originalName,y:m.releaseYear||0,s:String(m.summary||'').replace(/<[^>]+>/g,' '),g:tags(m.genres),co:[],stu:tags(m.publishers),sc:0,st:['RELEASING','HIATUS','FINISHED','CANCELLED','FINISHED'][m.publicationStatus]||'',e:0,c:[],w:[...tags(m.writers).map(n=>[n,'Story']),...tags(m.pencillers).map(n=>[n,'Art'])].slice(0,12),
-      im:await image(`${c.url}/api/Image/series-cover?seriesId=${id}&apiKey=${encodeURIComponent(c.key)}`,headers,8e5)}}};
+      im:await image(`${c.url}/api/Image/series-cover?seriesId=${id}&apiKey=${encodeURIComponent(c.key)}`,headers,8e5)}},
+  async mangati(c,id){const headers=mgh(c),x=await ask(`${c.url}/api/seen/${id}`,{headers});return{nv:x.nv?1:0,ch:num(x.ch)|0,t:str(x.t),o:str(x.o),y:num(x.y)|0,s:str(x.s,6000).replace(/<[^>]+>/g,' '),g:(Array.isArray(x.g)?x.g:[]).filter(g=>typeof g==='string').slice(0,30),co:[],stu:[],sc:0,st:/^(RELEASING|HIATUS|FINISHED|CANCELLED)$/.test(x.st)?x.st:'',e:0,c:[],
+      w:pairs2(x.w).slice(0,12),im:await image(`${c.url}/api/seen/${id}/cover`,headers,8e5)}}};
+function pairs2(l){return(Array.isArray(l)?l:[]).filter(e=>Array.isArray(e)&&typeof e[0]==='string').map(e=>[e[0].slice(0,120),e[1]==='Art'?'Art':'Story'])}
 async function detail(l){let o=null;for(const[s,id]of l){if(!Object.hasOwn(D,s)||!C[s]||!/^[\w-]{1,64}$/.test(id))continue;try{const x=await D[s](C[s],id);if(!x)continue;x.by=[s];if(!o)o=x;else{o.by.push(s);for(const k in x)if(k!=='by'&&(!o[k]||Array.isArray(o[k])&&!o[k].length))o[k]=x[k]}if(o.im&&o.s&&o.c.length&&o.st)break}catch(e){if(!(e instanceof Bad))console.error('detail',s,e)}}
   if(o){const g=o.g.map(x=>x.toLowerCase());o.an=g.includes('anime')||(g.includes('animation')&&o.co.some(x=>/japan/i.test(x)))?1:0}return o}
 const unseal=s=>{const b=Buffer.from(s,'base64'),d=createDecipheriv('aes-256-gcm',Buffer.from(C.key,'base64url'),b.subarray(0,12));d.setAuthTag(b.subarray(-16));return JSON.parse(gunzipSync(Buffer.concat([d.update(b.subarray(12,-16)),d.final()]),{maxOutputLength:2e8}))};
@@ -96,13 +105,13 @@ async function wants(){if(S.busy||S.det||!C.github||!C.gist)return;S.det=true;
     for(const k in M.info)if(!part[k]){delete M.info[k];M.sent=''}}
   catch(e){if(!(e instanceof Bad))console.error('wants',e)}S.det=false;if(!M.sent)sync()}
 setInterval(wants,+process.env.WANT_MS||6e4);
-const R={plex,emby,kavita};let again=false;
+const R={plex,emby,kavita,mangati};let again=false;
 async function sync(){if(S.busy){again=true;return}S.busy=true;S.err='';
   try{const l=[];for(const k in R){const was=(M.l||[]).filter(x=>x.s===k);if(!C[k]){delete S.src[k];continue}
       try{const r=await R[k](C[k],new Map(was.map(x=>[x.s+x.id,x])));l.push(...r);S.src[k]={ok:1,n:r.length,at:Date.now()/1000|0}}catch(e){if(!(e instanceof Bad))console.error(k,e);l.push(...was);S.src[k]={...S.src[k],ok:0,n:was.length,err:e instanceof Bad?e.message:'صار خطأ غير متوقع'}}}
     M.l=l;M.src=S.src;
     if(C.github&&C.gist){const h=createHash('md5').update('4'+JSON.stringify(l)+Object.entries(S.src).map(([k,v])=>k+v.ok)).digest('hex');
-      if(h!==M.sent||Date.now()-(M.sentAt||0)>6*36e5){await gist('/gists/'+C.gist,'PATCH',{files:{'nas.txt':{content:seal({v:4,at:Date.now()/1000|0,src:S.src,info:M.info||{},l:l.map(({q,m,...x})=>x)})}}});M.sent=h;M.sentAt=Date.now()}}
+      if(h!==M.sent||Date.now()-(M.sentAt||0)>6*36e5){await gist('/gists/'+C.gist,'PATCH',{files:{'nas.txt':{content:seal({v:5,at:Date.now()/1000|0,src:S.src,info:M.info||{},l:l.map(({q,m,...x})=>x)})}}});M.sent=h;M.sentAt=Date.now()}}
     keep('cache.json',M);S.at=Date.now()}catch(e){S.err=e instanceof Bad?e.message:'صار خطأ غير متوقع';if(!(e instanceof Bad))console.error(e)}
   S.busy=false;if(again){again=false;setTimeout(sync,500)}}
 setInterval(sync,EVERY);setTimeout(sync,3000);
@@ -118,8 +127,9 @@ const A={
     throw bad},
   async emby({url,key,user}){const u=base(url),k=String(key||'').trim()||(C.emby?.url===u?C.emby.key:''),l=(await ask(u+'/emby/Users',{headers:emh(k)})).map(x=>({id:x.Id,name:x.Name}));if(!l.length)throw new Bad('ما لقينا مستخدمين');const p=l.find(x=>x.id===user)||(l.length===1?l[0]:0);if(!p)return{users:l};C.emby={url:u,key:k,user:p.id,name:p.name}},
   async kavita({url,key}){const c={url:base(url),key:String(key||'').trim()};await kavh(c);C.kavita=c},
+  async mangati({url,key}){const u=base(url),c={url:u,key:String(key||'').trim()||(C.mangati?.url===u?C.mangati.key:'')};if(!c.key)throw new Bad('الصق المفتاح أول');await mangati(c);C.mangati=c},
   async off({k}){if(R[k])delete C[k]},async now(){}};
-const kit=u=>({pass:!!C.pass,in:u,...(u?{busy:S.busy,at:S.at,err:S.err,src:S.src,github:!!(C.github&&C.gist),plex:C.plex&&{url:C.plex.url,name:C.plex.name},emby:C.emby&&{url:C.emby.url,name:C.emby.name},kavita:C.kavita&&{url:C.kavita.url},
+const kit=u=>({pass:!!C.pass,in:u,...(u?{busy:S.busy,at:S.at,err:S.err,src:S.src,github:!!(C.github&&C.gist),plex:C.plex&&{url:C.plex.url,name:C.plex.name},emby:C.emby&&{url:C.emby.url,name:C.emby.name},kavita:C.kavita&&{url:C.kavita.url},mangati:C.mangati&&{url:C.mangati.url},
   code:C.github&&C.gist?'SEEN1.'+Buffer.from(JSON.stringify({g:C.gist,k:C.key,t:C.github})).toString('base64url'):''}:{})});
 const hash=(p,s)=>scryptSync(p,s,32),live=new Set;let slow=0;
 http.createServer(async(q,r)=>{const end=(c,b,h={})=>{r.writeHead(c,{'Content-Type':'application/json','Cache-Control':'no-store','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff',...h});r.end(typeof b==='string'?b:JSON.stringify(b))};
@@ -150,7 +160,8 @@ function draw(){const h=!s.in?'<section><h2>'+(s.pass?'سجل دخولك':'اخ�
 +'<section><h2>2. Plex</h2>'+st('plex')+'<p>'+(s.plex?esc(s.plex.name)+' · <bdi>'+esc(s.plex.url)+'</bdi>':'سجل دخولك في الصفحة اللي تفتح، وارجع هني واضغط «كمّل».')+'</p><button onclick="pin()">سجل دخولك في Plex</button><button onclick="go(\\'pinned\\',{url:v(\\'pu\\')})">كمّل</button>'+off('plex')+'<label>عنوان Plex<input id="pu" dir="ltr" value="'+esc(s.plex?.url||'http://'+H+':32400')+'"></label></section>'
 +'<section><h2>3. Emby</h2>'+st('emby')+(s.emby?'<p>المستخدم: <bdi>'+esc(s.emby.name)+'</bdi></p>':'')+'<p>المفتاح من إعدادات Emby: <bdi>Advanced › API Keys › New API Key</bdi></p><label>العنوان<input id="eu" dir="ltr" value="'+esc(s.emby?.url||'http://'+H+':8096')+'"></label><label>المفتاح<input id="ek" type="password" dir="ltr" autocomplete="off"></label>'+(users?'<label>أي مستخدم إنت؟<select id="ep">'+users.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('')+'</select></label>':'')+'<button onclick="go(\\'emby\\',{url:v(\\'eu\\'),key:v(\\'ek\\'),user:v(\\'ep\\')})">اربط</button>'+off('emby')+'</section>'
 +'<section><h2>4. Kavita</h2>'+st('kavita')+'<p>المفتاح من إعدادات حسابك في Kavita: <bdi>Auth Keys</bdi> أو <bdi>API Key</bdi> في النسخ القديمة.</p><label>العنوان<input id="ku" dir="ltr" placeholder="http://'+H+':8778" value="'+esc(s.kavita?.url||'')+'"></label><label>المفتاح<input id="kk" type="password" dir="ltr" autocomplete="off"></label><button onclick="go(\\'kavita\\',{url:v(\\'ku\\'),key:v(\\'kk\\')})">اربط</button>'+off('kavita')+'</section>'
-+(s.code?'<section><h2>5. اربط التطبيق</h2><p>انسخ الرمز، وافتح Seen › استيراد › ربط السيرفر، والصقه هناك. سوها في كل جهاز تستخدم عليه التطبيق. لا ترسل الرمز لأحد.</p><textarea id="co" readonly dir="ltr">'+esc(s.code)+'</textarea><button onclick="copy()">انسخ الرمز</button></section>':'')
++'<section><h2>5. Mangati</h2>'+st('mangati')+'<p>المفتاح والعنوان من تطبيقك: <bdi>Mangati</bdi> › الإعدادات › ربط <bdi>Seen</bdi>.</p><label>العنوان<input id="mu" dir="ltr" placeholder="http://'+H+':18378" value="'+esc(s.mangati?.url||'')+'"></label><label>المفتاح<input id="mk" type="password" dir="ltr" autocomplete="off"></label><button onclick="go(\\'mangati\\',{url:v(\\'mu\\'),key:v(\\'mk\\')})">اربط</button>'+off('mangati')+'</section>'
++(s.code?'<section><h2>6. اربط التطبيق</h2><p>انسخ الرمز، وافتح Seen › استيراد › ربط السيرفر، والصقه هناك. سوها في كل جهاز تستخدم عليه التطبيق. لا ترسل الرمز لأحد.</p><textarea id="co" readonly dir="ltr">'+esc(s.code)+'</textarea><button onclick="copy()">انسخ الرمز</button></section>':'')
 +'<section><h2>الحالة</h2><p id="sx"></p><button onclick="go(\\'now\\')">حدّث الحين</button></section>';
 if(h!==last){last=h;const old=users?[...document.querySelectorAll('input')].map(x=>[x.id,x.value]):[];$('a').innerHTML=h;for(const[i,x]of old)if($(i))$(i).value=x}if($('sx')){$('sx').className=s.err?'er':'';$('sx').textContent=s.err||(s.busy?'جاري القراءة من برامجك… أول مرة تاخذ دقايق.':s.at?'آخر تحديث '+new Date(s.at).toLocaleTimeString('ar',{hour:'numeric',minute:'2-digit'}):'ما بدا للحين')}}
 async function go(p,b){const r=await post('/'+p,b);if(r){users=r.users||null;s=r;draw();if(users)$('m').textContent='اختر المستخدم واضغط «اربط»'}}
