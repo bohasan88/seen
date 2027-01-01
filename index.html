@@ -199,7 +199,7 @@ const kit={db,downloads:{save:async({filename,data})=>{const a=document.createEl
 window.claude={use:async n=>kit[n]||null};
 navigator.storage?.persist?.();const had=navigator.serviceWorker?.controller;const reg=navigator.serviceWorker?.register('sw.js',{updateViaCache:'none'}),look4=()=>reg?.then(r=>r.update()).catch(()=>{});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)look4()});setInterval(look4,18e5); // an installed app that stays open also gets new versions
-addEventListener('DOMContentLoaded',()=>{const v=document.getElementById('ver');v.innerHTML='<p style="margin:0"><b>النسخة <bdi>2027.01.01 · 17:29</bdi></b><br><span id="vst" role="status"></span></p><button type="button" style="width:100%;margin-block:10px 8px">حدّث التطبيق</button>';const b=v.querySelector('button'),st=v.querySelector('#vst');
+addEventListener('DOMContentLoaded',()=>{const v=document.getElementById('ver');v.innerHTML='<p style="margin:0"><b>النسخة <bdi>2027.01.01 · 19:25</bdi></b><br><span id="vst" role="status"></span></p><button type="button" style="width:100%;margin-block:10px 8px">حدّث التطبيق</button>';const b=v.querySelector('button'),st=v.querySelector('#vst');
   const look=async()=>{b.disabled=true;st.textContent='أتأكد من التحديث…';try{const r=await reg;await r.update();if(r.installing||r.waiting){st.textContent='فيه نسخة أحدث، تنزل الحين والتطبيق يفتح عليها من نفسه…';navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload())}else{st.textContent='✓ عندك آخر نسخة';b.disabled=false}}catch{st.textContent='ما قدرت أتأكد. شوف النت وجرب مرة ثانية';b.disabled=false}};
   b.onclick=look;document.addEventListener('click',e=>{if(e.target.closest('[data-act=th]'))look()})}); // opening the settings says whether this is the newest version
 navigator.serviceWorker?.addEventListener('controllerchange',()=>{if(had&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea'))location.reload()}); // a new version opens by itself
@@ -1181,7 +1181,7 @@ async function lkPlan(nas){LK.ids??=await fetch('k/ids.json').then(r=>{if(!r.ok)
     if(!end&&z.v&&z.full&&c)try{const d=(await pack('d',c.i/500|0))[c.i%500];end=+d.vol>0&&z.v>=+d.vol}catch{}
     const b=o||z.n||newOf(c),np=end?e||Math.max(p,+b.p||0,k==='manga'&&!p?0:1):Math.max(+b.p||0,e?Math.min(p,e):p),later=!o||t*1e3>o.upd,s=end?'done':!o&&z.st?z.st:msN?ms[0]:(b.s==='hold'||b.s==='drop')&&!later?b.s:'now';if(o&&np===(+o.p||0)&&(s===o.s||z.n&&!later&&!msN))continue;
     // the days it happened on, for the year's record
-    const ev=(b.ev||[]).filter(Array.isArray).map(x=>[...x]),day=dOf(t);let cur=+b.p||0;for(const[q,tt]of ps){const d=dOf(tt);if(q<=cur||d<YR0+'')continue;const was=ev.find(x=>x[0]===d&&x[1]==='p');was?was[3]=Math.max(was[3],q):ev.push([d,'p',cur,q]);cur=q}
+    const ev=(b.ev||[]).filter(Array.isArray).map(x=>[...x]),day=dOf(ms?.[0]==='done'?[...z.w.values()].every(x=>x>1)?rt:0:t);let cur=+b.p||0;for(const[q,tt]of ps){const d=dOf(tt);if(q<=cur||d<YR0+'')continue;const was=ev.find(x=>x[0]===d&&x[1]==='p');was?was[3]=Math.max(was[3],q):ev.push([d,'p',cur,q]);cur=q}
     if(s!==o?.s&&day>=YR0+''){const i=ev.findIndex(x=>x[0]===day&&x[1]==='s');if(i>=0)ev.splice(i,1);ev.push([day,'s',s])}
     const n={...b,p:np,e,s,upd:Date.now(),log:end&&day&&!(b.log||[]).includes(day)?[...(b.log||[]),day]:b.log||[]};if(ev.length||b.ev)n.ev=ev;ups.push([id,n,o?'up':'new'])}
   if(dbs.length){ownRows();wkPut(dbs)}LK.ups=ups;LK.sg=sg}
